@@ -19,6 +19,9 @@ namespace LastMemories.AvatarUploader
     /// </summary>
     public sealed class AvatarUploaderWindow : EditorWindow
     {
+        // 確認内容を変更した場合はキーのバージョンを上げ、再同意を求める。
+        private const string AgreementPreferenceKey = "LastMemories.AvatarUploader.UploadAgreement.v1";
+
         // Waiting: 未処理、Running: 処理中、Success: 成功通知あり、Failed: 検証・ビルド・送信などで失敗。
         private enum Status { Waiting, Running, Success, Failed }
 
@@ -116,7 +119,7 @@ namespace LastMemories.AvatarUploader
             }
             EditorGUILayout.EndScrollView();
             if (running) EditorGUILayout.LabelField(progress ?? "処理中…", EditorStyles.wordWrappedLabel);
-            EditorGUILayout.LabelField("開始・再試行ボタンを押すことで、対象すべてをアップロードする権利があり、第三者の権利を侵害しないことに同意します。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("初回の開始・再試行時にアップロードの権利確認を表示します。OKで同意すると、次回以降は確認なしで開始します。", EditorStyles.wordWrappedMiniLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
                 // コンパイル中・Play移行中・Play中は、Editorのビルド処理を開始させない。
@@ -184,6 +187,18 @@ namespace LastMemories.AvatarUploader
             // 状態を待機へ戻す前に、今回の対象を登録順の別リストとして確定する。
             var queue = entries.FindAll(e => !failedOnly || e.status == Status.Failed);
             if (queue.Count == 0) return;
+
+            // 同意前は項目の状態やシーンを変更しない。キャンセル時は次回も確認する。
+            if (!EditorPrefs.GetBool(AgreementPreferenceKey, false))
+            {
+                if (!EditorUtility.DisplayDialog("Avatar Uploader — 初回の権利確認",
+                    "このツールでアップロードするすべてのアバターについて、必要な権利を持ち、第三者の権利を侵害しないことを確認してください。\n\n" +
+                    "OKを押すと、この内容に同意して連続アップロードを開始します。以後、このツールが各アバターのSDK権利確認を自動で行います。\n\n" +
+                    "同意はこのPCのUnity Editor設定に保存され、次回以降の開始・再試行時にはこの確認を表示しません。",
+                    "OK", "キャンセル")) return;
+
+                EditorPrefs.SetBool(AgreementPreferenceKey, true);
+            }
 
             // 未登録・非アクティブを含む、ロード済みシーンの全アバタールートを保存する。
             // Prefabアセットやプレビューシーンには触れない。
